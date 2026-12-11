@@ -1,0 +1,21 @@
+{
+  "name": "inverter-swap-trainer",
+  "version": "1.0.0",
+  "description": "Roof output training simulator for same-named inverter replacement: date-gated device parameters, two-process monthly mixed training, centralized comparison.",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node scripts/test.js",
+    "test:ui": "node scripts/ui-test.js",
+    "bench": "taskset -c 0,1 node scripts/bench.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "private": true,
+  "license": "MIT",
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}

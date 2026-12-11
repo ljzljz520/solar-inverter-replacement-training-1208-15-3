@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>屋顶出力 · 逆变器换机混训</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header>
+    <h1>屋顶出力训练 · 逆变器换机</h1>
+    <p class="sub">两台重名逆变器按日期分属不同设备；两进程按月份混训，与集中更新结果比对。跨月 16 个留出点偏差须 ≤ 0.02 kW。</p>
+  </header>
+
+  <main>
+    <section class="panel" id="device-panel">
+      <div class="panel-head">
+        <h2>设备参数</h2>
+        <button id="add-device" class="ghost" type="button">+ 增加设备</button>
+      </div>
+      <p class="hint">同一名称可对应多台设备。生效日期决定每个样本归属哪台设备，额定容量按日期解析，绝不跨日期借用。</p>
+      <div id="device-rows"></div>
+      <div class="controls">
+        <label class="seed">
+          <span>随机种子</span>
+          <input id="seed" type="number" value="20240701" step="1" min="0" />
+        </label>
+        <button id="train" class="primary" type="button">开始双进程混训</button>
+        <span id="status" class="status" aria-live="polite"></span>
+      </div>
+      <p id="error" class="error" hidden></p>
+    </section>
+
+    <section class="panel" id="summary-panel" hidden>
+      <div class="panel-head"><h2>结果概览</h2></div>
+      <div class="metrics" id="metrics"></div>
+      <div class="timing" id="timing"></div>
+      <div class="workers" id="workers"></div>
+    </section>
+
+    <section class="panel" id="chart-panel" hidden>
+      <div class="panel-head">
+        <h2>换机前后功率曲线</h2>
+        <span class="legend">
+          <i class="sw mixed"></i>混训
+          <i class="sw cent"></i>集中
+          <i class="sw truth"></i>真值
+        </span>
+      </div>
+      <div id="charts"></div>
+    </section>
+
+    <section class="panel" id="validation-panel" hidden>
+      <div class="panel-head"><h2>跨月留出验证点（16）</h2></div>
+      <div class="tables">
+        <div>
+          <h3>双进程混训</h3>
+          <div class="table-wrap"><table id="mixed-table"></table></div>
+        </div>
+        <div>
+          <h3>集中更新</h3>
+          <div class="table-wrap"><table id="cent-table"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="compare-panel" hidden>
+      <div class="panel-head"><h2>混训 vs 集中：逐点差值</h2></div>
+      <div class="table-wrap"><table id="compare-table"></table></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
