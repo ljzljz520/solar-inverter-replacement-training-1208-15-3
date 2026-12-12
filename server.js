@@ -8,6 +8,7 @@ const { URL } = require('url');
 const { validateDevices, resolveDeviceForDate } = require('./lib/devices');
 const { predictKw } = require('./lib/model');
 const { trainMixed, trainCentralized } = require('./lib/trainer');
+const { createMigrationService, MigrationValidationError } = require('./lib/migration-service');
 const {
   DEVICES: DEFAULT_DEVICES,
   buildTrainingBatches,
@@ -19,6 +20,9 @@ const {
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT) || 3000;
 const TOLERANCE_KW = 0.02;
+
+// 设备履历迁入台账：启动即装入两站 80 条换机样例（含待认池与同号异批冲突对）。
+const migrationService = createMigrationService({ seed: true });
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -196,6 +200,148 @@ async function handleTrain(req, res) {
   }
 }
 
+// ---------------- 设备履历迁入 API ----------------
+
+function sendMigrationError(res, e) {
+  const isValidation = e instanceof MigrationValidationError || (e && e.name === 'MigrationValidationError');
+  if (isValidation) {
+    const status = e.code === 'CONFLICT_OPEN' ? 409 : 422;
+    return sendJson(res, status, { error: e.message, code: e.code || 'VALIDATION_ERROR', details: e.errors || [] });
+  }
+  if (e && e.code === 'PENDING_CLAIM') return sendJson(res, 409, { error: e.message, code: e.code });
+  if (e && e.code === 'MODEL_GATE_FAILED') return sendJson(res, 422, { error: e.message, code: e.code });
+  return sendJson(res, 500, { error: e.message });
+}
+
+async function handleMigrationApi(req, res, url) {
+  const p = url.pathname.replace(/^\/api\/migration/, '') || '/';
+  const seg = p.split('/').filter(Boolean); // e.g. ['records','MR-001']
+  const method = req.method;
+  const q = url.searchParams;
+
+  try {
+    // GET /api/migration/state
+    if (method === 'GET' && p === '/state') {
+      return sendJson(res, 200, {
+        stats: migrationService.ledger.stats(),
+        stations: migrationService.seedBatch.stations,
+        toleranceKw: 0.03,
+        peakToleranceKw: 0.03,
+      });
+    }
+
+    // GET /api/migration/seed-batch —— 80 条两站样例（含完整凭据/样本），供幂等重导演示。
+    if (method === 'GET' && p === '/seed-batch') {
+      return sendJson(res, 200, migrationService.seedBatch);
+    }
+
+    // POST /api/migration/import —— 幂等导入一批记录。
+    if (method === 'POST' && p === '/import') {
+      const body = await readBody(req, 16 << 20);
+      const payload = Array.isArray(body.records) ? body : body;
+      const report = migrationService.importBatch(payload);
+      return sendJson(res, 200, { report, stats: migrationService.ledger.stats() });
+    }
+
+    // GET /api/migration/records[?stationId=&status=&q=]
+    if (method === 'GET' && p === '/records') {
+      const rows = migrationService.ledger.listRecords({
+        stationId: q.get('stationId') || undefined,
+        status: q.get('status') || undefined,
+        q: q.get('q') || undefined,
+      });
+      return sendJson(res, 200, { records: rows, count: rows.length });
+    }
+
+    // GET /api/migration/records/:id（完整明细，含样本与照片）
+    if (method === 'GET' && seg[0] === 'records' && seg.length === 2) {
+      const detail = migrationService.ledger.getRecordDetail(seg[1]);
+      if (!detail) return sendJson(res, 404, { error: `record ${seg[1]} not found` });
+      return sendJson(res, 200, { record: detail });
+    }
+
+    // GET /api/migration/credentials/:serialNo —— 老机器凭据按机身序号独立调阅。
+    if (method === 'GET' && seg[0] === 'credentials' && seg.length === 2) {
+      const cred = migrationService.ledger.getCredentials(decodeURIComponent(seg[1]));
+      if (!cred) return sendJson(res, 404, { error: `serial ${seg[1]} not found` });
+      return sendJson(res, 200, { credentials: cred });
+    }
+
+    // GET /api/migration/pending —— 待认池。
+    if (method === 'GET' && p === '/pending') {
+      return sendJson(res, 200, { pending: migrationService.ledger.listPending() });
+    }
+
+    // POST /api/migration/claim { recordId, handoverDate }
+    if (method === 'POST' && p === '/claim') {
+      const body = await readBody(req);
+      const record = migrationService.claim(body.recordId, body.handoverDate);
+      return sendJson(res, 200, { record });
+    }
+
+    // POST /api/migration/evaluate —— 双站混推 vs 旧序号独推全量核验。
+    if (method === 'POST' && p === '/evaluate') {
+      await readBody(req, 1 << 20).catch(() => ({}));
+      const report = migrationService.evaluate();
+      return sendJson(res, 200, report);
+    }
+
+    // GET /api/migration/conflicts[?status=]
+    if (method === 'GET' && p === '/conflicts') {
+      return sendJson(res, 200, { conflicts: migrationService.ledger.listConflicts({ status: q.get('status') || undefined }) });
+    }
+
+    // GET /api/migration/conflicts/:id
+    if (method === 'GET' && seg[0] === 'conflicts' && seg.length === 2) {
+      const conflict = migrationService.ledger.getConflict(seg[1]);
+      if (!conflict) return sendJson(res, 404, { error: `conflict ${seg[1]} not found` });
+      return sendJson(res, 200, { conflict });
+    }
+
+    // POST /api/migration/conflicts/:id/resolve
+    if (method === 'POST' && seg[0] === 'conflicts' && seg.length === 3 && seg[2] === 'resolve') {
+      const body = await readBody(req, 1 << 20);
+      const conflict = migrationService.resolveConflict(seg[1], body);
+      return sendJson(res, 200, { conflict, stats: migrationService.ledger.stats() });
+    }
+
+    // POST /api/migration/migrate { recordIds? } —— 重跑模型闸门并签发可签发的履历。
+    if (method === 'POST' && p === '/migrate') {
+      const body = await readBody(req).catch(() => ({}));
+      const result = migrationService.migrateAll();
+      return sendJson(res, 200, { ...result, stats: migrationService.ledger.stats() });
+    }
+
+    // GET /api/migration/dossiers[?stationId=&lossTier=]
+    if (method === 'GET' && p === '/dossiers') {
+      const dossiers = migrationService.ledger.listDossiers({
+        stationId: q.get('stationId') || undefined,
+        lossTier: q.get('lossTier') || undefined,
+      });
+      return sendJson(res, 200, { dossiers, count: dossiers.length });
+    }
+
+    // GET /api/migration/dossiers/:id
+    if (method === 'GET' && seg[0] === 'dossiers' && seg.length === 2) {
+      const dossier = migrationService.ledger.getDossier(seg[1]);
+      if (!dossier) return sendJson(res, 404, { error: `dossier ${seg[1]} not found` });
+      return sendJson(res, 200, { dossier });
+    }
+
+    // GET /api/migration/history-scan?n=300000&parallel=1 —— 30 万条扫描效率核验。
+    if (method === 'GET' && p === '/history-scan') {
+      const n = Math.min(1000000, Number(q.get('n')) || 300000);
+      const parallel = q.get('parallel') === '1' || q.get('parallel') === 'true';
+      const report = await migrationService.historyScan({ n, parallel, workers: 4 });
+      return sendJson(res, 200, report);
+    }
+
+    return sendJson(res, 404, { error: `unknown migration API route ${method} ${p}` });
+  } catch (e) {
+    return sendMigrationError(res, e);
+  }
+}
+
 function serveStatic(req, res, pathname) {
   const rel = pathname === '/' ? '/index.html' : pathname;
   const filePath = path.join(PUBLIC_DIR, path.normalize(rel));
@@ -221,6 +367,10 @@ function createServer() {
       handleTrain(req, res);
       return;
     }
+    if (url.pathname.startsWith('/api/migration')) {
+      handleMigrationApi(req, res, url);
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/defaults') {
       sendJson(res, 200, { devices: DEFAULT_DEVICES, toleranceKw: TOLERANCE_KW, batchCount: 20 });
       return;
@@ -240,4 +390,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer, evaluate, compareModels };
+module.exports = { createServer, evaluate, compareModels, migrationService };

@@ -6,9 +6,13 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/test.js",
+    "test": "node scripts/test.js && node scripts/migration-test.js",
+    "test:training": "node scripts/test.js",
+    "test:migration": "node scripts/migration-test.js",
     "test:ui": "node scripts/ui-test.js",
-    "bench": "taskset -c 0,1 node scripts/bench.js"
+    "test:migration-ui": "node scripts/migration-ui-test.js",
+    "bench": "taskset -c 0,1 node scripts/bench.js",
+    "bench:history": "taskset -c 0-3 node scripts/history-bench.js"
   },
   "engines": {
     "node": ">=18"

@@ -3,73 +3,173 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>屋顶出力 · 逆变器换机混训</title>
+  <title>屋顶出力 · 逆变器换机混训 · 设备履历迁入</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header>
-    <h1>屋顶出力训练 · 逆变器换机</h1>
-    <p class="sub">两台重名逆变器按日期分属不同设备；两进程按月份混训，与集中更新结果比对。跨月 16 个留出点偏差须 ≤ 0.02 kW。</p>
+    <h1>屋顶出力训练 · 逆变器换机与设备履历迁入</h1>
+    <p class="sub">两台重名逆变器按日期分属不同设备；两进程按月份混训并与集中更新比对。维修员可把旧标签、机身序列号、验收照片归档回当年屋顶，缺移交日期进待认池，迁入后按机身历史额定容量重跑模型才签发履历。跨月 16 个留出点偏差须 ≤ 0.02 kW，双站混推与旧序号独推峰值差须 &lt; 0.03 kW。</p>
   </header>
 
+  <nav class="tabs" role="tablist" aria-label="页面分区">
+    <button class="tab active" id="tab-training" type="button" role="tab" aria-selected="true" aria-controls="view-training">换机混训页</button>
+    <button class="tab" id="tab-migration" type="button" role="tab" aria-selected="false" aria-controls="view-migration">设备履历迁入</button>
+  </nav>
+
   <main>
-    <section class="panel" id="device-panel">
-      <div class="panel-head">
-        <h2>设备参数</h2>
-        <button id="add-device" class="ghost" type="button">+ 增加设备</button>
-      </div>
-      <p class="hint">同一名称可对应多台设备。生效日期决定每个样本归属哪台设备，额定容量按日期解析，绝不跨日期借用。</p>
-      <div id="device-rows"></div>
-      <div class="controls">
-        <label class="seed">
-          <span>随机种子</span>
-          <input id="seed" type="number" value="20240701" step="1" min="0" />
-        </label>
-        <button id="train" class="primary" type="button">开始双进程混训</button>
-        <span id="status" class="status" aria-live="polite"></span>
-      </div>
-      <p id="error" class="error" hidden></p>
-    </section>
-
-    <section class="panel" id="summary-panel" hidden>
-      <div class="panel-head"><h2>结果概览</h2></div>
-      <div class="metrics" id="metrics"></div>
-      <div class="timing" id="timing"></div>
-      <div class="workers" id="workers"></div>
-    </section>
-
-    <section class="panel" id="chart-panel" hidden>
-      <div class="panel-head">
-        <h2>换机前后功率曲线</h2>
-        <span class="legend">
-          <i class="sw mixed"></i>混训
-          <i class="sw cent"></i>集中
-          <i class="sw truth"></i>真值
-        </span>
-      </div>
-      <div id="charts"></div>
-    </section>
-
-    <section class="panel" id="validation-panel" hidden>
-      <div class="panel-head"><h2>跨月留出验证点（16）</h2></div>
-      <div class="tables">
-        <div>
-          <h3>双进程混训</h3>
-          <div class="table-wrap"><table id="mixed-table"></table></div>
+    <div id="view-training" class="view">
+      <section class="panel" id="device-panel">
+        <div class="panel-head">
+          <h2>设备参数</h2>
+          <button id="add-device" class="ghost" type="button">+ 增加设备</button>
         </div>
-        <div>
-          <h3>集中更新</h3>
-          <div class="table-wrap"><table id="cent-table"></table></div>
+        <p class="hint">同一名称可对应多台设备。生效日期决定每个样本归属哪台设备，额定容量按日期解析，绝不跨日期借用。</p>
+        <div id="device-rows"></div>
+        <div class="controls">
+          <label class="seed">
+            <span>随机种子</span>
+            <input id="seed" type="number" value="20240701" step="1" min="0" />
+          </label>
+          <button id="train" class="primary" type="button">开始双进程混训</button>
+          <span id="status" class="status" aria-live="polite"></span>
         </div>
-      </div>
-    </section>
+        <p id="error" class="error" hidden></p>
+      </section>
 
-    <section class="panel" id="compare-panel" hidden>
-      <div class="panel-head"><h2>混训 vs 集中：逐点差值</h2></div>
-      <div class="table-wrap"><table id="compare-table"></table></div>
-    </section>
+      <section class="panel" id="summary-panel" hidden>
+        <div class="panel-head"><h2>结果概览</h2></div>
+        <div class="metrics" id="metrics"></div>
+        <div class="timing" id="timing"></div>
+        <div class="workers" id="workers"></div>
+      </section>
+
+      <section class="panel" id="chart-panel" hidden>
+        <div class="panel-head">
+          <h2>换机前后功率曲线</h2>
+          <span class="legend">
+            <i class="sw mixed"></i>混训
+            <i class="sw cent"></i>集中
+            <i class="sw truth"></i>真值
+          </span>
+        </div>
+        <div id="charts"></div>
+      </section>
+
+      <section class="panel" id="validation-panel" hidden>
+        <div class="panel-head"><h2>跨月留出验证点（16）</h2></div>
+        <div class="tables">
+          <div>
+            <h3>双进程混训</h3>
+            <div class="table-wrap"><table id="mixed-table"></table></div>
+          </div>
+          <div>
+            <h3>集中更新</h3>
+            <div class="table-wrap"><table id="cent-table"></table></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="compare-panel" hidden>
+        <div class="panel-head"><h2>混训 vs 集中：逐点差值</h2></div>
+        <div class="table-wrap"><table id="compare-table"></table></div>
+      </section>
+    </div>
+
+    <div id="view-migration" class="view" hidden>
+      <section class="panel" id="mig-hero">
+        <div class="panel-head">
+          <h2>设备履历迁入流程</h2>
+          <div class="mig-actions">
+            <button id="mig-reimport" class="ghost" type="button" title="把服务端内置的同一批 80 条记录再导一次，验证幂等">同一批再导一次</button>
+            <button id="mig-import-file" class="ghost" type="button">导入 JSON 批次</button>
+            <input id="mig-file-input" type="file" accept="application/json,.json" hidden />
+            <button id="mig-eval" class="primary" type="button">运行双站混推核验</button>
+            <button id="mig-migrate" class="primary" type="button">重跑模型并签发履历</button>
+            <button id="mig-scan" class="ghost" type="button">30 万条扫描核验</button>
+          </div>
+        </div>
+        <p class="hint">
+          流程：导入旧设备标签 / 机身序列号 / 验收照片 → 凭据归档到「电站 · 屋顶 · 当年」索引 →
+          没填移交日期的留在<strong>待认池</strong> → 同号异批冲突先核查<strong>装机单时间窗</strong>、禁止直接成真换机 →
+          按机身历史额定容量重跑出力模型，跑通才签发履历；双站混推峰值与旧序号独推差须 &lt; 0.03 kW，额定损失档迁移前后完全一致。
+        </p>
+        <p id="mig-error" class="error" hidden></p>
+        <div id="mig-stats" class="metrics"></div>
+        <div id="mig-toast" class="mig-toast" hidden></div>
+      </section>
+
+      <section class="panel" id="mig-pending-panel">
+        <div class="panel-head">
+          <h2>待认池（未填移交日期）</h2>
+          <span id="mig-pending-count" class="count-pill">0</span>
+        </div>
+        <div class="table-wrap"><table id="mig-pending-table"></table></div>
+      </section>
+
+      <section class="panel" id="mig-conflict-panel">
+        <div class="panel-head">
+          <h2>同号异批冲突 · 装机单时间窗核验</h2>
+          <span id="mig-conflict-count" class="count-pill warn">0</span>
+        </div>
+        <p class="hint warn-text">
+          机号相同但序列批次不同的两台设备同在迁入交接日、且都缺设备档位时，系统只给出从其他站混批得到的推断档位；
+          <strong>不允许直接迁入成真换机</strong>。请核对装机单时间窗，并补齐最终履历日期、号签、训练模型与实地动工记录，
+          提交后按旧机身独推参照逐台更新、分别签发履历。
+        </p>
+        <div id="mig-conflicts" class="conflict-list"></div>
+      </section>
+
+      <section class="panel" id="mig-inference-panel" hidden>
+        <div class="panel-head">
+          <h2>双站混推 vs 旧机身序号独推</h2>
+          <span class="legend"><code id="mig-tol-label">阈值 &lt; 0.03 kW</code> · 额定损失档须完全一致</span>
+        </div>
+        <div id="mig-inference-summary" class="metrics"></div>
+        <div class="table-wrap mig-table-max"><table id="mig-inference-table"></table></div>
+      </section>
+
+      <section class="panel" id="mig-records-panel">
+        <div class="panel-head">
+          <h2>两站 80 次换机记录 / 履历台账</h2>
+          <div class="mig-filters">
+            <select id="mig-filter-station" aria-label="按电站筛选">
+              <option value="">两家电站</option>
+              <option value="ST-A">岚山一号 ST-A</option>
+              <option value="ST-B">海潮二号 ST-B</option>
+            </select>
+            <select id="mig-filter-status" aria-label="按状态筛选">
+              <option value="">全部状态</option>
+              <option value="pending_claim">待认池</option>
+              <option value="archived">已归档待迁入</option>
+              <option value="ready">已认领/待签发</option>
+              <option value="blocked_review">冲突待核验</option>
+              <option value="issued">已签发履历</option>
+            </select>
+            <input id="mig-search" type="search" placeholder="搜机号 / SN / 屋顶" aria-label="搜索记录" />
+          </div>
+        </div>
+        <div class="table-wrap mig-table-max"><table id="mig-records-table"></table></div>
+      </section>
+
+      <section class="panel" id="mig-scan-panel" hidden>
+        <div class="panel-head"><h2>历史履历条目扫描效率（预算：4 核 2 秒 / 30 万条）</h2></div>
+        <div id="mig-scan-result"></div>
+      </section>
+    </div>
   </main>
 
+  <div id="cred-modal" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cred-title">
+      <div class="modal-head">
+        <h3 id="cred-title">老机器凭据独立调阅</h3>
+        <button id="cred-close" class="ghost" type="button">关闭</button>
+      </div>
+      <div id="cred-body"></div>
+    </div>
+  </div>
+
   <script src="/app.js"></script>
+  <script src="/migration.js"></script>
 </body>
 </html>
